@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import jsQR from 'jsqr';
 import { loadRecords, saveRecords, loadArchive, saveArchive, subscribeRecords, subscribeArchive } from './storage.js';
 
 // ---------- Helpers ----------
@@ -459,13 +460,12 @@ function ArchiveList({ archive, openEntryId, setOpenEntryId, onDelete }) {
   );
 }
 
-// ---------- QR Scanner (native BarcodeDetector, no external libs) ----------
+// ---------- QR Scanner (jsQR, works on iOS + Android + desktop) ----------
 function QrScanner({ onResult, active }) {
   const videoRef = useRef(null);
+  const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
-  const detectorRef = useRef(null);
-  const [supported, setSupported] = useState(true);
   const [cameraError, setCameraError] = useState(null);
   const lastValueRef = useRef('');
   const lastTimeRef = useRef(0);
@@ -473,16 +473,10 @@ function QrScanner({ onResult, active }) {
   useEffect(() => {
     if (!active) return;
 
-    if (!('BarcodeDetector' in window)) {
-      setSupported(false);
-      return;
-    }
-
     let cancelled = false;
 
     async function start() {
       try {
-        detectorRef.current = new window.BarcodeDetector({ formats: ['qr_code'] });
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' }
         });
@@ -490,29 +484,37 @@ function QrScanner({ onResult, active }) {
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          videoRef.current.setAttribute('playsinline', 'true'); // required for iOS Safari
           await videoRef.current.play();
         }
         scanLoop();
       } catch (err) {
-        setCameraError('تعذر تشغيل الكاميرا. تأكد من إعطاء إذن الوصول للكاميرا.');
+        setCameraError('تعذر تشغيل الكاميرا. تأكد من إعطاء إذن الوصول للكاميرا من إعدادات المتصفح.');
       }
     }
 
-    async function scanLoop() {
-      if (cancelled || !videoRef.current || !detectorRef.current) return;
-      try {
-        const codes = await detectorRef.current.detect(videoRef.current);
-        if (codes && codes.length > 0) {
-          const value = codes[0].rawValue;
+    function scanLoop() {
+      if (cancelled) return;
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'dontInvert',
+        });
+        if (code && code.data) {
+          const value = code.data;
           const now = Date.now();
-          if (value && (value !== lastValueRef.current || now - lastTimeRef.current > 3000)) {
+          if (value !== lastValueRef.current || now - lastTimeRef.current > 3000) {
             lastValueRef.current = value;
             lastTimeRef.current = now;
             onResult(value);
           }
         }
-      } catch (err) {
-        // ignore per-frame detection errors
       }
       rafRef.current = requestAnimationFrame(scanLoop);
     }
@@ -528,14 +530,6 @@ function QrScanner({ onResult, active }) {
 
   if (!active) return null;
 
-  if (!supported) {
-    return (
-      <div style={styles.scannerError}>
-        الكاميرا لقراءة QR مش مدعومة على المتصفح ده. جرب Chrome على أندرويد، أو استخدم الإدخال اليدوي بالأسفل.
-      </div>
-    );
-  }
-
   if (cameraError) {
     return <div style={styles.scannerError}>{cameraError}</div>;
   }
@@ -543,6 +537,7 @@ function QrScanner({ onResult, active }) {
   return (
     <div style={styles.scannerWrap}>
       <video ref={videoRef} style={styles.scannerVideo} muted playsInline />
+      <canvas ref={canvasRef} style={{ display: 'none' }} />
       <div style={styles.scannerHint}>وجّه الكاميرا نحو كود QR</div>
     </div>
   );
