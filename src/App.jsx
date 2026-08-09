@@ -30,7 +30,7 @@ function timeStamp(d) {
 
 function triggerDownload(csvText, filename) {
   const csv = '\uFEFF' + csvText; // BOM so Excel reads Arabic correctly
-  const blob = new Blob([csv], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -43,7 +43,7 @@ function triggerDownload(csvText, filename) {
 
 function downloadExcel(records) {
   const d = new Date();
-  const filename = `attendance-${dateStamp(d)}_${timeStamp(d)}.xls`;
+  const filename = `attendance-${dateStamp(d)}_${timeStamp(d)}.csv`;
   triggerDownload(toCSV(records), filename);
 }
 
@@ -428,7 +428,7 @@ function ArchiveList({ archive, openEntryId, setOpenEntryId, onDelete }) {
                 <button style={styles.btnSecondary} onClick={() => setOpenEntryId(isOpen ? null : entry.id)}>
                   {isOpen ? 'إخفاء' : '👁️ عرض'}
                 </button>
-                <button style={styles.btnSecondary} onClick={() => triggerDownload(entry.csv, `attendance-${entry.label}_${entry.timeLabel}.xls`)}>
+                <button style={styles.btnSecondary} onClick={() => triggerDownload(entry.csv, `attendance-${entry.label}_${entry.timeLabel}.csv`)}>
                   ⬇️ تنزيل
                 </button>
                 <button style={styles.smallBtnDanger} onClick={() => onDelete(entry.id, entry.label)}>🗑️ حذف</button>
